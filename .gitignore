@@ -370,3 +370,6 @@ token.txt
 
 # sln
 *.sln
+
+# Enviroment
+.env

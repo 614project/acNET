@@ -45,6 +45,34 @@ public enum SolvedItemKind
 }
 
 /// <summary>
+/// 상점에서 파는 상품의 종류입니다.
+/// </summary>
+[JsonConverter(typeof(SolvedEnumConverter<SolvedShopListingKind>))]
+public enum SolvedShopListingKind
+{
+    /// <summary>acNET 이 모르는 값</summary>
+    Unknown = 0,
+    /// <summary>아이템 (스트릭 프리즈, 컬러칩, 이모티콘 팩 등)</summary>
+    [ApiValue("item")] Item,
+    /// <summary>배경</summary>
+    [ApiValue("background")] Background,
+}
+
+/// <summary>
+/// 상점의 상품을 살 수 없는 이유입니다.
+/// </summary>
+[JsonConverter(typeof(SolvedEnumConverter<SolvedShopBlockReason>))]
+public enum SolvedShopBlockReason
+{
+    /// <summary>acNET 이 모르는 값</summary>
+    Unknown = 0,
+    /// <summary>가질 수 있는 최대 개수에 이미 도달했습니다</summary>
+    [ApiValue("full")] Full,
+    /// <summary>이미 가지고 있습니다</summary>
+    [ApiValue("owned")] Owned,
+}
+
+/// <summary>
 /// 소속(학교, 회사, 커뮤니티 등)의 종류입니다.
 /// </summary>
 [JsonConverter(typeof(SolvedEnumConverter<SolvedAffiliationType>))]
