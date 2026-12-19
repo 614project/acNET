@@ -7144,6 +7144,303 @@
     }
    }
   },
+  "/api/v4/shop": {
+   "get": {
+    "x-access": {
+     "class": "user",
+     "scope": "wallet"
+    },
+    "summary": "The shop's listings, and the signed-in user's Stardust",
+    "parameters": [
+     {
+      "schema": {
+       "type": "string",
+       "maxLength": 16,
+       "default": "ko"
+      },
+      "required": false,
+      "name": "lang",
+      "in": "query"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "What the shop sells, and how much Stardust the user has.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "stardusts": {
+           "type": "integer"
+          },
+          "listings": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "integer"
+             },
+             "units": {
+              "type": "integer"
+             },
+             "durationDays": {
+              "type": [
+               "integer",
+               "null"
+              ]
+             },
+             "price": {
+              "type": "integer"
+             },
+             "availableUntil": {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             "kind": {
+              "type": "string",
+              "enum": [
+               "item",
+               "background"
+              ]
+             },
+             "key": {
+              "type": "string"
+             },
+             "name": {
+              "type": "string"
+             },
+             "description": {
+              "type": "string"
+             },
+             "imageUrl": {
+              "type": "string"
+             },
+             "held": {
+              "type": [
+               "integer",
+               "null"
+              ]
+             },
+             "maxUnits": {
+              "type": [
+               "integer",
+               "null"
+              ]
+             },
+             "blocked": {
+              "type": [
+               "string",
+               "null"
+              ],
+              "enum": [
+               "full",
+               "owned",
+               null
+              ]
+             },
+             "draws": {
+              "type": "boolean"
+             },
+             "drawComplete": {
+              "type": [
+               "boolean",
+               "null"
+              ]
+             }
+            },
+            "required": [
+             "id",
+             "units",
+             "durationDays",
+             "price",
+             "availableUntil",
+             "kind",
+             "key",
+             "name",
+             "description",
+             "imageUrl",
+             "held",
+             "maxUnits",
+             "blocked",
+             "draws",
+             "drawComplete"
+            ]
+           }
+          }
+         },
+         "required": [
+          "stardusts",
+          "listings"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "object",
+           "properties": {
+            "code": {
+             "type": "string"
+            },
+            "message": {
+             "type": "string"
+            },
+            "details": {
+             "type": "object",
+             "additionalProperties": {
+              "anyOf": [
+               {
+                "type": "string"
+               },
+               {
+                "type": "number"
+               },
+               {
+                "type": "boolean"
+               }
+              ]
+             }
+            }
+           },
+           "required": [
+            "code",
+            "message"
+           ]
+          }
+         },
+         "required": [
+          "error"
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v4/account/shop/listings/{id}/buy": {
+   "post": {
+    "x-access": {
+     "class": "user",
+     "scope": "wallet"
+    },
+    "summary": "Buy a listing with the signed-in user's Stardust",
+    "parameters": [
+     {
+      "schema": {
+       "type": "integer",
+       "exclusiveMinimum": 0
+      },
+      "required": true,
+      "name": "id",
+      "in": "path"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "price": {
+          "type": "integer"
+         },
+         "units": {
+          "type": "integer"
+         },
+         "requestId": {
+          "type": "string",
+          "format": "uuid"
+         }
+        },
+        "required": [
+         "price",
+         "units",
+         "requestId"
+        ]
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Bought. The Stardust left.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "stardusts": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "stardusts"
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Not signed in.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "object",
+           "properties": {
+            "code": {
+             "type": "string"
+            },
+            "message": {
+             "type": "string"
+            },
+            "details": {
+             "type": "object",
+             "additionalProperties": {
+              "anyOf": [
+               {
+                "type": "string"
+               },
+               {
+                "type": "number"
+               },
+               {
+                "type": "boolean"
+               }
+              ]
+             }
+            }
+           },
+           "required": [
+            "code",
+            "message"
+           ]
+          }
+         },
+         "required": [
+          "error"
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v4/search/suggest": {
    "get": {
     "x-access": {

@@ -56,7 +56,7 @@ public class SpecConformanceTests
             .Order()
             .ToArray();
         Assert.Empty(missing);
-        Assert.Equal(84, OpenApiSpec.Instance.Operations.Count); // 80개 경로, 84개 operation
+        Assert.Equal(86, OpenApiSpec.Instance.Operations.Count); // 82개 경로, 86개 operation
     }
 
     // 아래 두 테스트는 엄격한 역직렬화 설정이 실제로 잘못된 모델을 잡아내는지 확인하는 대조군입니다.
