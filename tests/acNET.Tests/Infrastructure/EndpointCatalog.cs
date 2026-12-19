@@ -85,6 +85,10 @@ public static class EndpointCatalog
         E(nameof(SolvedAPI.GetAccountWalletHistoryAsync), api => api.GetAccountWalletHistoryAsync(new DateTime(2025, 11, 1))),
         E(nameof(SolvedAPI.GetMyEmoticonsAsync), api => api.GetMyEmoticonsAsync()),
 
+        // Shop
+        E(nameof(SolvedAPI.GetShopAsync), api => api.GetShopAsync()),
+        E(nameof(SolvedAPI.BuyShopListingAsync), api => api.BuyShopListingAsync(77, 2250, 10, Guid.Parse("5d8acbfb-30cd-4db8-b47e-5efcdafecfce"))),
+
         // Bookmarks
         E(nameof(SolvedAPI.GetBookmarkFoldersAsync), api => api.GetBookmarkFoldersAsync(2, SolvedBookmarkFolderSort.Problems, "dp")),
         E(nameof(SolvedAPI.GetUserBookmarkFoldersAsync), api => api.GetUserBookmarkFoldersAsync("jyunni", 2)),
