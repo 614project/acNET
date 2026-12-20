@@ -9,7 +9,7 @@ public partial class SolvedAPI
     /// <summary>
     /// 별가루 상점의 상품 목록을 가져옵니다. (<c>GET /shop</c>)
     /// </summary>
-    /// <remarks>사용자 토큰 필요 (scope: <c>TODO: 명세 확인</c>)</remarks>
+    /// <remarks>사용자 토큰 필요 (scope: <c>wallet</c>)</remarks>
     /// <param name="cancellationToken">취소 토큰</param>
     public Task<SolvedResult<SolvedShop>> GetShopAsync(CancellationToken cancellationToken = default)
         => GetAsync<SolvedShop>("shop", Lang(), cancellationToken);
@@ -18,7 +18,7 @@ public partial class SolvedAPI
     /// 상점의 상품을 별가루로 삽니다. (<c>POST /account/shop/listings/{id}/buy</c>)
     /// </summary>
     /// <remarks>
-    /// 사용자 토큰 필요 (scope: <c>TODO: 명세 확인</c>). 별가루가 실제로 쓰입니다.
+    /// 사용자 토큰 필요 (scope: <c>wallet</c>). 별가루가 실제로 쓰입니다.
     /// 응답을 받지 못해 결과를 알 수 없을 때는 같은 <paramref name="requestId"/> 로 다시 시도하세요.
     /// </remarks>
     /// <param name="listingId">상품 ID (<see cref="SolvedShopListing.Id"/>)</param>
