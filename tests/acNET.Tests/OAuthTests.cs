@@ -108,4 +108,135 @@ public class OAuthTests
         Assert.Equal("token=at", handler.Requests[0].Body);
         Assert.False(handler.Requests[0].Headers.ContainsKey("authorization"));
     }
+
+    [Fact]
+    public async Task Browser_sign_in_receives_the_code_on_loopback_and_exchanges_it_with_pkce()
+    {
+        StubHandler handler = StubHandler.Json(HttpStatusCode.OK, TokenJson);
+        using SolvedAPI api = handler.CreateClient();
+        string redirect = FakeBrowser.FreeRedirectUri();
+        FakeBrowser browser = FakeBrowser.Approving("browser-code");
+
+        SolvedToken token = (await api.SignInWithBrowserAsync(redirect, [SolvedScope.Solves], browser.Open)).GetResultOrThrow();
+
+        Assert.Equal("at", token.AccessToken);
+        var authorize = HttpUtility.ParseQueryString(browser.AuthorizeUrl!.Query);
+        Assert.Equal(redirect, authorize["redirect_uri"]);
+        Assert.Equal("profile solves", authorize["scope"]);
+        Assert.Equal("S256", authorize["code_challenge_method"]);
+
+        var form = HttpUtility.ParseQueryString(Assert.Single(handler.Requests).Body!);
+        Assert.Equal("authorization_code", form["grant_type"]);
+        Assert.Equal("browser-code", form["code"]);
+        Assert.Equal(redirect, form["redirect_uri"]);
+        Assert.Equal(authorize["code_challenge"], SolvedPkce.FromVerifier(form["code_verifier"]!).CodeChallenge);
+
+        var page = await browser.Callback!;
+        Assert.Equal(HttpStatusCode.OK, page.Status);
+        Assert.Contains("로그인 완료", page.Body);
+    }
+
+    [Fact]
+    public async Task Browser_sign_in_ignores_other_paths_and_wrong_state()
+    {
+        StubHandler handler = StubHandler.Json(HttpStatusCode.OK, TokenJson);
+        using SolvedAPI api = handler.CreateClient();
+        string redirect = FakeBrowser.FreeRedirectUri("/auth/done");
+        (HttpStatusCode Status, string Body) favicon = default, forged = default;
+
+        FakeBrowser browser = FakeBrowser.Approving();
+        Task? visits = null;
+
+        // 로그인을 기다리는 동안 들어오는 요청들이므로 브라우저를 여는 함수는 기다리지 않고 바로 돌아옵니다.
+        var result = await api.SignInWithBrowserAsync(redirect, [], url =>
+        {
+            visits = Task.Run(async () =>
+            {
+                favicon = await FakeBrowser.GetAsync($"http://{new Uri(redirect).Authority}/favicon.ico");
+                forged = await FakeBrowser.GetAsync($"{redirect}?code=evil&state=not-mine");
+                await browser.Open(url);
+            });
+            return Task.CompletedTask;
+        });
+        await visits!;
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(HttpStatusCode.NotFound, favicon.Status);
+        Assert.Equal(HttpStatusCode.BadRequest, forged.Status);
+        Assert.Equal("the-code", HttpUtility.ParseQueryString(Assert.Single(handler.Requests).Body!)["code"]);
+    }
+
+    [Fact]
+    public async Task Browser_sign_in_reports_a_denied_authorization()
+    {
+        StubHandler handler = StubHandler.Json(HttpStatusCode.OK, TokenJson);
+        using SolvedAPI api = handler.CreateClient();
+        FakeBrowser browser = new(url => $"error=access_denied&error_description=user+said+no&state={HttpUtility.ParseQueryString(url.Query)["state"]}");
+
+        var result = await api.SignInWithBrowserAsync(FakeBrowser.FreeRedirectUri(), [], browser.Open);
+
+        var exception = Assert.IsType<SolvedAuthorizationException>(result.Exception);
+        Assert.Equal(SolvedAuthorizationException.AccessDenied, exception.Error);
+        Assert.Equal("user said no", exception.ErrorDescription);
+        Assert.Empty(handler.Requests);
+        Assert.Contains("거절", (await browser.Callback!).Body);
+    }
+
+    [Fact]
+    public async Task Browser_sign_in_reports_a_failed_exchange_to_the_browser()
+    {
+        StubHandler handler = StubHandler.Json(HttpStatusCode.BadRequest, """{ "error": "invalid_grant" }""");
+        using SolvedAPI api = handler.CreateClient();
+        FakeBrowser browser = FakeBrowser.Approving();
+
+        var result = await api.SignInWithBrowserAsync(FakeBrowser.FreeRedirectUri(), [], browser.Open);
+
+        Assert.Equal(SolvedErrorCode.InvalidGrant, result.APIException!.ErrorCode);
+        Assert.Contains("로그인 실패", (await browser.Callback!).Body);
+    }
+
+    [Fact]
+    public async Task Browser_sign_in_can_be_cancelled_while_waiting()
+    {
+        using SolvedAPI api = StubHandler.Json(HttpStatusCode.OK, TokenJson).CreateClient();
+        using CancellationTokenSource cts = new(TimeSpan.FromMilliseconds(200));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => api.SignInWithBrowserAsync(FakeBrowser.FreeRedirectUri(), [], _ => Task.CompletedTask, cts.Token));
+    }
+
+    [Fact]
+    public async Task Browser_sign_in_reports_a_failed_browser_launch()
+    {
+        using SolvedAPI api = StubHandler.Json(HttpStatusCode.OK, TokenJson).CreateClient();
+
+        var result = await api.SignInWithBrowserAsync(FakeBrowser.FreeRedirectUri(), [], _ => throw new InvalidOperationException("no browser"));
+
+        Assert.IsType<InvalidOperationException>(result.Exception);
+    }
+
+    [Theory]
+    [InlineData("https://localhost:5000/callback")]
+    [InlineData("http://example.com:5000/callback")]
+    [InlineData("http://localhost/callback")]
+    [InlineData("http://localhost:5000/callback?x=1")]
+    [InlineData("http://localhost:5000/callback#x")]
+    [InlineData("not a url")]
+    public async Task Browser_sign_in_requires_a_loopback_redirect_with_a_port(string redirect)
+    {
+        using SolvedAPI api = StubHandler.Json(HttpStatusCode.OK, TokenJson).CreateClient();
+        await Assert.ThrowsAsync<ArgumentException>(() => api.SignInWithBrowserAsync(redirect, [], _ => Task.CompletedTask));
+    }
+
+    [Fact]
+    public async Task Browser_sign_in_accepts_127_0_0_1_and_a_root_path()
+    {
+        StubHandler handler = StubHandler.Json(HttpStatusCode.OK, TokenJson);
+        using SolvedAPI api = handler.CreateClient();
+        string redirect = FakeBrowser.FreeRedirectUri("/").Replace("localhost", "127.0.0.1");
+
+        var result = await api.SignInWithBrowserAsync(redirect, [], FakeBrowser.Approving().Open);
+
+        Assert.True(result.IsSuccess);
+    }
 }
