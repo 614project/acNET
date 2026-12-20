@@ -68,6 +68,24 @@ var progress = await userApi.GetMyTagProgressAsync();
 token = (await api.RefreshTokenAsync(token.RefreshToken!)).GetResultOrThrow();
 ```
 
+#### 브라우저로 로그인 (데스크톱, 콘솔 앱)
+서버 없이 동작하는 앱이라면 `SignInWithBrowserAsync` 로 시스템 브라우저에서 로그인을 받을 수 있습니다.
+브라우저에 solved.ac 로그인 페이지가 열리고, 사용자가 인증을 마치면 완료 페이지가 뜨면서 토큰이 돌아옵니다.
+(이 컴퓨터의 `http://localhost:포트` 에서 잠시 돌아오는 요청을 기다리는 RFC 8252 loopback 방식이며, state 와 PKCE 는 알아서 처리합니다.)
+
+```cs
+// Backstage 콘솔에 redirect URI 로 "http://localhost:5843/callback" 을 등록해두세요.
+using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+SolvedToken token = (await api.SignInWithBrowserAsync(
+    "http://localhost:5843/callback",
+    new[] { SolvedScope.Solves, SolvedScope.OfflineAccess },
+    cancellationToken: timeout.Token)).GetResultOrThrow();
+```
+
+- 사용자가 거절하면 결과의 예외가 `SolvedAuthorizationException` (`Error == "access_denied"`) 입니다.
+- 브라우저를 직접 열고 싶다면 `openBrowser` 인자로 주소를 여는 함수를 넘기세요. (기본값은 `SolvedBrowser.Open`)
+- 토큰 교환에 클라이언트 시크릿이 쓰이므로, 배포하는 앱에 넣은 시크릿은 사용자가 꺼내볼 수 있다는 점에 주의하세요.
+
 ## 사용
 .NET Standard 2.1 라이브러리입니다.
 즉, .NET 5 (C# 9.0) 이상의 모든 프로젝트에서

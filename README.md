@@ -71,6 +71,23 @@ var progress = await userApi.GetMyTagProgressAsync();
 token = (await api.RefreshTokenAsync(token.RefreshToken!)).GetResultOrThrow();
 ```
 
+#### Signing in with the browser (desktop and console apps)
+Apps without a server can use `SignInWithBrowserAsync`: it opens the solved.ac sign-in page in the system browser, and once the user finishes, the browser shows a done page and you get the tokens.
+(It is the RFC 8252 loopback flow: it briefly listens on `http://localhost:<port>` for the redirect, and handles state and PKCE for you.)
+
+```cs
+// Register "http://localhost:5843/callback" as a redirect URI in the Backstage console.
+using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+SolvedToken token = (await api.SignInWithBrowserAsync(
+    "http://localhost:5843/callback",
+    new[] { SolvedScope.Solves, SolvedScope.OfflineAccess },
+    cancellationToken: timeout.Token)).GetResultOrThrow();
+```
+
+- If the user declines, the result's exception is a `SolvedAuthorizationException` (`Error == "access_denied"`).
+- To open the page yourself, pass a function as `openBrowser` (the default is `SolvedBrowser.Open`).
+- The token exchange uses the client secret, so a secret shipped inside a distributed app can be extracted by its users.
+
 ## Usage
 This is a .NET Standard 2.1 library.
 That means you can use it in any project targeting .NET 5 (C# 9.0) or higher

@@ -1,3 +1,4 @@
+using System.Net;
 using AcNET.OAuth;
 
 namespace AcNET;
@@ -70,6 +71,109 @@ public partial class SolvedAPI
     {
         Guard.NotNull(pkce);
         return ExchangeCodeAsync(code, redirectUri, pkce.CodeVerifier, cancellationToken);
+    }
+
+    /// <summary>
+    /// 시스템 브라우저로 solved.ac 로그인 페이지를 열고, 사용자가 인증을 마치면 토큰을 받아옵니다. (데스크톱, 콘솔 앱용)
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// RFC 8252 (OAuth 2.0 for Native Apps) 의 loopback 방식입니다. 이 컴퓨터의 <paramref name="redirectUri"/> 에서 잠시 요청을 기다리고,
+    /// 인가 페이지(<see cref="GetAuthorizeUrl"/>)를 브라우저로 연 뒤, 돌아온 code 를 PKCE 와 함께 토큰으로 교환(<see cref="ExchangeCodeAsync(string, string, SolvedPkce, CancellationToken)"/>)합니다.
+    /// state 와 PKCE 는 알아서 만들고 확인합니다. 브라우저에는 완료 페이지가 뜨고, 창을 닫을 수 있으면 잠시 뒤 닫힙니다.
+    /// </para>
+    /// <para>
+    /// <paramref name="redirectUri"/> 는 <c>http://localhost:포트/경로</c> 형식이어야 하며 Backstage 콘솔에 그대로 등록해야 합니다.
+    /// (Windows 에서는 관리자 권한 없이 쓸 수 있도록 127.0.0.1 대신 localhost 를 권장합니다.)
+    /// </para>
+    /// <para>
+    /// 토큰 교환에 클라이언트 시크릿이 쓰입니다. 배포하는 앱에 시크릿을 넣으면 사용자가 꺼내볼 수 있다는 점에 주의하세요.
+    /// </para>
+    /// <para>
+    /// 사용자가 로그인하지 않고 브라우저를 닫으면 계속 기다리므로, <paramref name="cancellationToken"/> 에 시간 제한을 걸어주세요.
+    /// (예: <c>new CancellationTokenSource(TimeSpan.FromMinutes(5))</c>) 취소하면 <see cref="OperationCanceledException"/> 이 발생합니다.
+    /// 사용자가 권한 요청을 거절하면 결과의 예외가 <see cref="SolvedAuthorizationException"/> 이 됩니다.
+    /// </para>
+    /// </remarks>
+    /// <param name="redirectUri">돌아올 주소. 예: <c>http://localhost:5843/callback</c></param>
+    /// <param name="scopes">요청할 권한 목록 (<see cref="SolvedScope"/>). <see cref="SolvedScope.Profile"/> 은 항상 포함됩니다.</param>
+    /// <param name="openBrowser">인가 페이지 주소를 여는 함수. null 이면 시스템 기본 브라우저(<see cref="SolvedBrowser.Open"/>)로 엽니다.</param>
+    /// <param name="cancellationToken">취소 토큰</param>
+    /// <returns>토큰</returns>
+    public async Task<SolvedResult<SolvedToken>> SignInWithBrowserAsync(string redirectUri, IEnumerable<string> scopes, Func<Uri, Task>? openBrowser = null, CancellationToken cancellationToken = default)
+    {
+        Guard.NotNullOrEmpty(redirectUri);
+        Guard.NotNull(scopes);
+        Uri redirect = LoopbackListener.Validate(redirectUri, nameof(redirectUri));
+        cancellationToken.ThrowIfCancellationRequested();
+
+        SolvedPkce pkce = SolvedPkce.Create();
+        string state = SolvedPkce.CreateState();
+        Uri authorizeUrl = GetAuthorizeUrl(redirectUri, scopes, state, pkce);
+
+        LoopbackListener listener;
+        try
+        {
+            listener = LoopbackListener.Start(redirect);
+        }
+        catch (Exception e) when (e is HttpListenerException or PlatformNotSupportedException)
+        {
+            return new(null, e);
+        }
+
+        using (listener)
+        {
+            try
+            {
+                if (openBrowser is null)
+                    SolvedBrowser.Open(authorizeUrl);
+                else
+                    await openBrowser(authorizeUrl).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                return new(null, e);
+            }
+
+            while (true)
+            {
+                LoopbackListener.Callback callback = await listener.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+                // 이번 로그인에서 보낸 state 가 아니면 다른 곳에서 보낸 요청이므로 무시하고 계속 기다립니다.
+                if (callback.Get("state") != state)
+                {
+                    await LoopbackListener.RespondAsync(callback.Context, HttpStatusCode.BadRequest, "잘못된 요청", "이 로그인에서 보낸 요청이 아닙니다.").ConfigureAwait(false);
+                    continue;
+                }
+
+                string? error = callback.Get("error");
+                string? code = callback.Get("code");
+                if (error is not null || string.IsNullOrEmpty(code))
+                {
+                    SolvedAuthorizationException exception = new(error ?? SolvedErrorCode.InvalidRequest, callback.Get("error_description"));
+                    await LoopbackListener.RespondAsync(callback.Context, HttpStatusCode.OK, "로그인 실패",
+                        exception.Error == SolvedAuthorizationException.AccessDenied ? "권한 요청을 거절했습니다. 이 창을 닫아주세요." : "로그인하지 못했습니다. 이 창을 닫고 다시 시도해주세요.").ConfigureAwait(false);
+                    return new(null, exception);
+                }
+
+                SolvedResult<SolvedToken> result;
+                try
+                {
+                    result = await ExchangeCodeAsync(code!, redirectUri, pkce, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    await LoopbackListener.RespondAsync(callback.Context, HttpStatusCode.OK, "로그인 취소", "로그인이 취소되었습니다. 이 창을 닫아주세요.").ConfigureAwait(false);
+                    throw;
+                }
+
+                if (result.IsSuccess)
+                    await LoopbackListener.RespondAsync(callback.Context, HttpStatusCode.OK, "로그인 완료", "로그인이 완료되었습니다. 이 창을 닫고 앱으로 돌아가세요.").ConfigureAwait(false);
+                else
+                    await LoopbackListener.RespondAsync(callback.Context, HttpStatusCode.OK, "로그인 실패", "토큰을 받지 못했습니다. 이 창을 닫고 다시 시도해주세요.").ConfigureAwait(false);
+                return result;
+            }
+        }
     }
 
     /// <summary>

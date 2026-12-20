@@ -127,6 +127,7 @@ public static class EndpointCatalog
         // OAuth
         E(nameof(SolvedAPI.ExchangeCodeAsync), api => api.ExchangeCodeAsync("code", "https://example.com/callback", SolvedPkce.Create())),
         E(nameof(SolvedAPI.ExchangeCodeAsync), api => api.ExchangeCodeAsync("code", "https://example.com/callback", SolvedPkce.Create().CodeVerifier), "ExchangeCodeAsync(verifier)"),
+        E(nameof(SolvedAPI.SignInWithBrowserAsync), api => api.SignInWithBrowserAsync(FakeBrowser.FreeRedirectUri(), [SolvedScope.Solves], FakeBrowser.Approving().Open)),
         E(nameof(SolvedAPI.RefreshTokenAsync), api => api.RefreshTokenAsync("refresh", [SolvedScope.Profile, SolvedScope.Solves])),
         E(nameof(SolvedAPI.RevokeTokenAsync), api => api.RevokeTokenAsync("token")),
     ];
